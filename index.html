@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalender Pintar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+        }
+
+        .day-cell {
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-radius: 0.5rem;
+            position: relative;
+        }
+
+        .day-cell:hover:not(.empty) {
+            background-color: #e5e7eb;
+        }
+
+        .today {
+            background-color: #3b82f6 !important;
+            color: white;
+            font-weight: bold;
+        }
+
+        .selected {
+            border: 2px solid #3b82f6;
+        }
+
+        .has-event::after {
+            content: '';
+            position: absolute;
+            bottom: 4px;
+            width: 4px;
+            height: 4px;
+            background-color: #ef4444;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Bagian Kalender -->
+        <div class="lg:col-span-2 bg-white rounded-2xl shadow-xl overflow-hidden">
+            <div class="p-6 bg-blue-600 text-white flex justify-between items-center">
+                <div>
+                    <h1 id="monthDisplay" class="text-2xl font-bold leading-none">Januari</h1>
+                    <p id="yearDisplay" class="opacity-80">2024</p>
+                </div>
+                <div class="flex space-x-2">
+                    <button onclick="changeMonth(-1)" class="p-2 hover:bg-blue-700 rounded-full transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="15 19l-7-7 7-7" />
+                        </svg>
+                    </button>
+                    <button onclick="changeMonth(1)" class="p-2 hover:bg-blue-700 rounded-full transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="9 5l7 7-7 7" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-6">
+                <div class="calendar-grid text-center font-semibold text-gray-500 mb-4 uppercase text-xs tracking-wider">
+                    <div>Min</div><div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div>
+                </div>
+                <div id="calendarDays" class="calendar-grid gap-1">
+                    <!-- Hari akan diisi oleh JavaScript -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Bagian Agenda/Tugas -->
+        <div class="bg-white rounded-2xl shadow-xl p-6">
+            <h2 class="text-xl font-bold mb-4 text-gray-800" id="selectedDateTitle">Pilih Tanggal</h2>
+            
+            <div id="eventList" class="space-y-3 mb-6 max-h-60 overflow-y-auto pr-2">
+                <!-- Daftar agenda akan muncul di sini -->
+                <p class="text-gray-400 text-sm italic">Belum ada agenda.</p>
+            </div>
+
+            <div class="border-t pt-4">
+                <input type="text" id="eventInput" placeholder="Tambah agenda baru..." 
+                    class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none mb-2">
+                <button onclick="addEvent()" class="w-full bg-blue-600 text-white py-2 rounded-lg font-semibold hover:bg-blue-700 transition">
+                    Simpan Agenda
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentDate = new Date();
+        let selectedDate = new Date();
+        // Format storage: { "YYYY-MM-DD": ["Event 1", "Event 2"] }
+        let events = JSON.parse(localStorage.getItem('calendar_events')) || {};
+
+        const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", 
+                            "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+        function initCalendar() {
+            renderCalendar();
+            updateSelectedDateUI();
+        }
+
+        function renderCalendar() {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+
+            document.getElementById('monthDisplay').innerText = monthNames[month];
+            document.getElementById('yearDisplay').innerText = year;
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const calendarDays = document.getElementById('calendarDays');
+            
+            calendarDays.innerHTML = '';
+
+            // Padding untuk hari kosong sebelum tanggal 1
+            for (let i = 0; i < firstDay; i++) {
+                const emptyCell = document.createElement('div');
+                emptyCell.className = 'day-cell empty';
+                calendarDays.appendChild(emptyCell);
+            }
+
+            // Isi tanggal
+            const today = new Date();
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const cell = document.createElement('div');
+                cell.className = 'day-cell';
+                cell.innerText = day;
+
+                // Cek apakah hari ini
+                if (day === today.getDate() && month === today.getMonth() && year === today.getFullYear()) {
+                    cell.classList.add('today');
+                }
+
+                // Cek apakah dipilih
+                if (day === selectedDate.getDate() && month === selectedDate.getMonth() && year === selectedDate.getFullYear()) {
+                    cell.classList.add('selected');
+                }
+
+                // Cek apakah ada agenda
+                if (events[dateKey] && events[dateKey].length > 0) {
+                    cell.classList.add('has-event');
+                }
+
+                cell.onclick = () => selectDate(year, month, day);
+                calendarDays.appendChild(cell);
+            }
+        }
+
+        function changeMonth(delta) {
+            currentDate.setMonth(currentDate.getMonth() + delta);
+            renderCalendar();
+        }
+
+        function selectDate(year, month, day) {
+            selectedDate = new Date(year, month, day);
+            renderCalendar();
+            updateSelectedDateUI();
+        }
+
+        function updateSelectedDateUI() {
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const dateStr = selectedDate.toLocaleDateString('id-ID', options);
+            document.getElementById('selectedDateTitle').innerText = dateStr;
+            
+            renderEvents();
+        }
+
+        function renderEvents() {
+            const dateKey = getDateKey(selectedDate);
+            const eventList = document.getElementById('eventList');
+            eventList.innerHTML = '';
+
+            const dayEvents = events[dateKey] || [];
+
+            if (dayEvents.length === 0) {
+                eventList.innerHTML = '<p class="text-gray-400 text-sm italic text-center py-4">Tidak ada agenda untuk hari ini.</p>';
+                return;
+            }
+
+            dayEvents.forEach((event, index) => {
+                const div = document.createElement('div');
+                div.className = 'flex justify-between items-center bg-gray-50 p-3 rounded-lg border border-gray-100 group';
+                div.innerHTML = `
+                    <span class="text-gray-700 text-sm">${event}</span>
+                    <button onclick="deleteEvent(${index})" class="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                `;
+                eventList.appendChild(div);
+            });
+        }
+
+        function addEvent() {
+            const input = document.getElementById('eventInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const dateKey = getDateKey(selectedDate);
+            if (!events[dateKey]) {
+                events[dateKey] = [];
+            }
+            events[dateKey].push(text);
+            
+            saveAndRefresh();
+            input.value = '';
+        }
+
+        function deleteEvent(index) {
+            const dateKey = getDateKey(selectedDate);
+            events[dateKey].splice(index, 1);
+            if (events[dateKey].length === 0) delete events[dateKey];
+            
+            saveAndRefresh();
+        }
+
+        function saveAndRefresh() {
+            localStorage.setItem('calendar_events', JSON.stringify(events));
+            renderCalendar();
+            renderEvents();
+        }
+
+        function getDateKey(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        // Jalankan saat load
+        window.onload = initCalendar;
+    </script>
+</body>
+</html>
+
